@@ -8,6 +8,14 @@
     <atom:link href="https://fulghum.io/feed.xml" rel="self" type="application/rss+xml"/>
 
     <item>
+      <title>Rethinking GIF compression, 39 years later</title>
+      <link>https://fulghum.io/supergif</link>
+      <guid>https://fulghum.io/supergif</guid>
+      <pubDate>Sun, 20 Dec 2026 00:00:00 GMT</pubDate>
+      <description>I squeezed another 30% out of a file format almost as old as I am.</description>
+    </item>
+
+    <item>
       <title>Intelligence Is No Longer the Bottleneck</title>
       <link>https://fulghum.io/agi</link>
       <guid>https://fulghum.io/agi</guid>

@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Rethinking GIF compression, 39 years later</title>
+    <meta name="description" content="I squeezed another 30% out of a file format almost as old as I am.">
+    <meta name="author" content="Jordan Fulghum">
+    <meta property="og:type" content="article">
+    <meta property="og:title" content="Rethinking GIF compression, 39 years later">
+    <meta property="og:description" content="I squeezed another 30% out of a file format almost as old as I am.">
+    <meta property="og:url" content="https://fulghum.io/supergif">
+    <meta property="og:image" content="https://fulghum.io/supergif-media/sunset.jpg">
+    <meta property="og:image:alt" content="Sunlight breaking through the clouds at dusk">
+    <meta name="twitter:card" content="summary_large_image">
+    <link rel="canonical" href="https://fulghum.io/supergif">
+    <link rel="alternate" type="application/rss+xml" title="RSS" href="/feed.xml">
+    <link rel="stylesheet" href="supergif-media/article.css">
+    <script defer src="supergif-media/omggif.js"></script>
+    <script defer src="supergif-media/measurements.js"></script>
+    <script defer src="supergif-media/article.js"></script>
+</head>
+<body>
+<main>
+<article>
+    <h1>Rethinking GIF compression, 39 years later</h1>
+    <p class="byline">by <a href="/">Jordan Fulghum</a>, <time datetime="2026-12-20">December 2026</time></p>
+
+    <p>CompuServe introduced the GIF in 1987, back when getting a single picture across a phone line in a reasonable amount of time was a real engineering puzzle. The GIF file format is almost as old as I am, standing the test of time through message boards and now Slack channels, despite (or perhaps because of) its obvious shortcomings.</p>
+
+    <p>You’d think after 39 years we’d have figured out how to make a GIF about as small as it’s going to get.</p>
+
+    <p>This weekend, unplugged a bit from my daily rhythms given the holidays, I developed <a href="https://github.com/jordanful/supergif">Supergif</a>, a brand-new GIF encoder written from scratch in Rust. Compared to popular existing encoders, Supergif GIFs take up <strong>about 30% less space</strong> in total.</p>
+
+    <p>Here’s the same sunset twice. The one on the right takes a little over a megabyte less to download.</p>
+
+    <p>Drag the line back and forth. Can you tell where the extra megabyte went?</p>
+
+    <figure id="sunset">
+        <div class="stage">
+            <picture id="fallback">
+                <source media="(prefers-reduced-motion: no-preference)" srcset="supergif-media/supergif.gif">
+                <img src="supergif-media/after.png" width="512" height="288" alt="A band of peach-colored sky between the clouds at sunset">
+            </picture>
+            <canvas id="split" width="512" height="288" hidden aria-label="Synchronized sunset. Gifski on the left, Supergif on the right."></canvas>
+            <div id="curtain" hidden>
+                <div class="divider" aria-hidden="true"><span>‹ ›</span></div>
+                <input id="wipe" type="range" min="0" max="100" value="50" aria-label="Percent of the image showing gifski">
+            </div>
+            <canvas id="lens" width="160" height="160" hidden aria-label="Four times magnification of the split image"></canvas>
+        </div>
+        <div id="hero-tools" hidden>
+            <div class="controls">
+                <button class="play">Pause</button>
+                <button class="back" aria-label="Previous frame">−1</button>
+                <button class="next" aria-label="Next frame">+1</button>
+                <span class="counter"></span>
+                <button id="zoom" aria-pressed="false">4× loupe</button>
+            </div>
+            <input aria-label="Sunset frame" class="timeline" type="range" min="1" max="100" value="1">
+        </div>
+        <div class="sizes">
+            <div><a href="supergif-media/gifski.gif">gifski</a> · Q100<strong>4.54 MB</strong></div>
+            <div><a href="supergif-media/supergif.gif">Supergif</a> · rate 2<strong>3.42 MB</strong></div>
+        </div>
+        <div id="byte-bars" hidden>
+            <div class="meter"><i></i></div><div class="meter"><i></i></div>
+            <div class="fine" id="progress"></div>
+        </div>
+        <figcaption id="split-caption">Same five seconds at 512 × 288 and 20 fps. Supergif is 24.5% smaller. <a href="https://commons.wikimedia.org/wiki/File:Clouds_at_sunset_(time_lapse).webm">Clouds at sunset</a> by Editor, excerpted, resized and encoded under <a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a>.</figcaption>
+    </figure>
+
+    <p>I find myself getting pretty opinionated about image quality when given a pause button and a big loupe. The insight here is that when you take those two things away and give me like 1/20th of a second to look at it, a lot of those opinions just go away.</p>
+
+    <p>The natural question, then, is “Of all the ways I could draw this pixel that would look right to a slow human meat brain, which one would cost the fewest bits?”</p>
+
+    <h2>Your brain isn’t an RGB meter</h2>
+
+    <p>Imagine you have to paint that sunset with a box of 256 crayons. This is more or less the predicament you’re in when making a GIF. Each image gets a palette of up to 256 colors, and for each pixel, you write down the number of the crayon you used.</p>
+
+    <p>Here’s a pixel from the second frame of the GIF:</p>
+
+    <figure>
+        <div class="swatches">
+            <div style="--color:#e99b82">Closest match<code>#16</code></div>
+            <div style="--color:#e8987e">Source pixel<code>RGB 232, 152, 126</code></div>
+            <div style="--color:#e39882">Supergif’s pick<code>#230</code></div>
+        </div>
+        <figcaption>The two outside colors are in the palette. The color in the middle is the one I’m trying to reproduce.</figcaption>
+    </figure>
+
+    <p>The two pixels to the left of this one were both #230. The trick here is that we’re picking the “wrong color” on purpose, simply because at this particular point in the file, the GIF already had a “shorthand” for three #230s in a row, and it’s close enough in hue that we can use it again with a barely perceptible difference.</p>
+
+    <figure class="paper">
+        <div class="sequence">
+            <strong>Closest color</strong>
+            <div class="pixels"><span>230</span><span>230</span><span class="nearest">16</span></div>
+            <div class="braces"><span class="pair">Write the pair</span><span>Start anew</span></div>
+        </div>
+        <div class="sequence">
+            <strong>Close enough</strong>
+            <div class="pixels"><span>230</span><span>230</span><span>230</span></div>
+            <div class="braces"><span class="triple">One code covers all three</span></div>
+        </div>
+        <figcaption>Actual palette numbers from the encoder’s search in frame 2, row 154, pixels 155–157.</figcaption>
+    </figure>
+
+    <p>To you and me lowly humans, #16 and #230 are almost identical. To the magical machine compressing the file, #16 might as well be neon green—it breaks the pattern just the same.</p>
+
+    <h2>Why the order matters</h2>
+
+    <p>The straightforward way to make a GIF is to pick a palette, map the pixels to it, then compress the resulting list of numbers. You can get a convincing sunset out of a limited palette by sprinkling in a mix of lighter and darker pixels. Your eyes kinda just blend them together, a well-known effect called dithering.</p>
+
+    <p>The issue with dithering is that it can mess up a perfectly good repeating pattern. GIF’s compression algorithm (LZW) builds a dictionary as it goes, learning shorthands for sequences of numbers, including much more interesting ones than three oranges in a row. If you wait until you’re done picking colors to ask LZW what’s cheap, you have already made all the decisions that determine how well it’s going to work.</p>
+
+    <p>Try it on these 128 pixels from the sky. Switch back and forth and watch what happens to the number of codes it takes to describe essentially the same little patch of sky.</p>
+
+    <figure class="paper" id="lab" hidden>
+        <div class="switch" aria-label="Color selection" role="group">
+            <button data-mode="base" aria-pressed="true">Closest color</button>
+            <button data-mode="smart" aria-pressed="false">Favor repeats</button>
+        </div>
+        <div class="row"><strong>What you see</strong><span>16 × 8 pixels, enlarged</span></div>
+        <div id="patch" role="group" aria-label="Select a pixel. Use arrow keys to move."></div>
+        <div class="row"><strong>What LZW writes</strong><span id="bit-count"></span></div>
+        <div id="tokens" aria-hidden="true"></div>
+        <p class="fine">Each block is one code. Wider blocks cover more pixels. Select a pixel above to find its code.</p>
+        <output id="pixel-info"></output>
+        <table id="dictionary">
+            <thead><tr><th>Choice</th><th>Color</th><th>Error</th><th>9-bit code covers</th></tr></thead>
+            <tbody></tbody>
+        </table>
+        <figcaption>This simulation starts a fresh dictionary on a 16 × 8 crop.</figcaption>
+    </figure>
+
+    <p>In the example above, I only let the encoder bend a little on color when it could extend a sequence it already knew. The patch went from 66 codes to 47, which is a pretty big win on a (very conveniently) chosen piece of sky.</p>
+
+    <p>On the full GIF, Supergif estimates how visible the change will be using a color space called <a href="https://bottosson.github.io/posts/oklab/">Oklab</a>. It weighs the extra color error against the bits it would spend ending the sequence. There’s also a sanity check on the whole frame because saving bits here can cost you more bits a few pixels later.</p>
+
+    <figure id="experiment">
+        <img id="frame" src="supergif-media/before.png" width="512" height="288" alt="Sunset frame two without dictionary-based color refinement">
+        <div class="switch" hidden>
+            <button data-image="before" aria-pressed="true">Off · 3.64 MB</button>
+            <button data-image="after" aria-pressed="false">On · 3.42 MB</button>
+            <button data-image="changes" aria-pressed="false">Show changes</button>
+        </div>
+        <figcaption>3,710 pixels changed in this frame. “Show changes” marks the changed pixels in orange. Both files are Supergif at rate 2. I switched just the <a href="https://github.com/jordanful/supergif/blob/master/src/gif.rs#L671">color refinement pass</a> on and off.</figcaption>
+    </figure>
+
+    <p>On the whole five-second clip, this one trick saved <strong>217,062 bytes, or about 6%</strong>. There’s a small cost in image quality. The average error score went from 0.645 to 0.669. More on measurements below.</p>
+
+    <h2>The cheapest pixel is probably the one already on the screen</h2>
+
+    <p>Now go forward a frame. A cloud moved and the sky got a little bit darker. Maybe a bunch of pixels that were just barely on the #230 side of the line are now just barely on the #16 side.</p>
+
+    <p>If I flip them all to #16, then flip them all back 50 ms later, I’ve “spent” a bunch of bytes making the sky flicker.</p>
+
+    <p>GIF has a handy way of saying “leave whatever was here alone.” You can mark a pixel as transparent. Supergif looks at what’s on screen, what the source is doing and also what’s about to happen in the <em>next</em> frame to decide whether it’s worth repainting. Here’s what it sends the browser to draw.</p>
+
+    <figure id="layers" hidden>
+        <div class="switch">
+            <button data-layer="all" aria-pressed="false">Final GIF</button>
+            <button data-layer="fresh" aria-pressed="true">New pixels</button>
+            <button data-layer="apart" aria-pressed="false">Separate layers</button>
+        </div>
+        <div class="layers">
+            <div id="old-plane" hidden><canvas width="512" height="288" aria-label="Pixels carried over from the last frame"></canvas><span>Kept</span></div>
+            <div id="new-plane"><canvas width="512" height="288" aria-label="Newly drawn pixels"></canvas><span hidden>Redrawn</span></div>
+        </div>
+        <div class="controls">
+            <button class="play">Play</button>
+            <button class="back" aria-label="Previous layer frame">−1</button>
+            <button class="next" aria-label="Next layer frame">+1</button>
+            <span class="counter"></span>
+        </div>
+        <input class="timeline" type="range" min="1" max="100" value="2" aria-label="Frame to inspect">
+        <div class="row"><strong id="reuse"></strong><span id="payload"></span></div>
+        <figcaption>The checkerboard shows holes in the layer. In the GIF, the previous frame shows through. The count includes pixels outside the new rectangle. The byte count is the image data for this frame.</figcaption>
+    </figure>
+
+    <p>On the second frame, the browser gets to keep 71% of the screen. Even the holes can compress well because they all use the same number. Occasionally it is cheaper to paint right over a pixel with the exact same color to keep a pattern going (Supergif tries that too).</p>
+
+    <p>There are other fun details. If you cut from a sunset to a screen recording, suddenly you could really use some of those shades of peach for something else. I try encoding the whole clip with one palette and, when I detect “scene changes”, I also try giving each shot its own. The new palettes have to justify the extra bytes they take up in the file.</p>
+
+    <h2>How small can you make it before it looks real bad?</h2>
+
+    <p>At one extreme, I could make this sunset very small by making the whole thing orange, so I needed a way to put a “price” on getting a pixel wrong.</p>
+
+    <p>There’s one knob for that, <code>--rate</code>, which defaults to 1. Turning it up makes extra bits more expensive to the encoder. Try going from 0.5 to 8 and look at the thin streak of light between the clouds.</p>
+
+    <figure id="rates" hidden>
+        <div class="stage">
+            <canvas width="512" height="288" aria-label="Sunset encoded at the selected rate"></canvas>
+            <button class="play">Play</button>
+            <button id="pin" hidden aria-label="Magnify the edge of the cloud" aria-pressed="false">+</button>
+            <canvas id="detail" width="192" height="112" hidden aria-label="Magnified cloud edge"></canvas>
+        </div>
+        <div class="row"><label for="rate">Supergif <code id="setting">--rate 2</code></label><strong id="rate-size"></strong></div>
+        <input id="rate" type="range" min="0" max="5" value="2" aria-label="Supergif rate">
+        <div class="ticks"><span>0.5</span><span>1</span><span>2</span><span>2.5</span><span>4</span><span>8</span></div>
+        <output id="rate-result"></output>
+        <figcaption>Each stop loads an actual GIF from the benchmark. Savings are relative to rate 0.5. A higher rate can introduce grain in skies or leave trails behind moving objects. Tap the + at rates 4 and 8 to inspect the cloud edge. Higher rates don’t guarantee smaller files.</figcaption>
+    </figure>
+
+    <h2>Comparing ~apples to apples</h2>
+
+    <p>I encoded 11 five-second clips at a bunch of settings with Supergif, <a href="https://github.com/ImageOptim/gifski">gifski</a>, <a href="https://github.com/FFmpeg/FFmpeg">FFmpeg</a>, and FFmpeg followed by <a href="https://github.com/kohler/gifsicle">gifsicle</a> with <code>--lossy=80</code>. Then I decoded the GIFs and compared each frame to the original video using <a href="https://github.com/kornelski/dssim">DSSIM</a>, which estimates how different two images look. A lower score is better.</p>
+
+    <p>For instance, the two GIFs at the top scored 0.668 and 0.669. That gives me a pretty reasonable basis for comparing their file sizes. Do that across a range of quality levels both encoders can actually reach and you can estimate how much smaller the files are at comparable quality.</p>
+
+    <figure class="paper" id="bench">
+        <strong>How many bytes did Supergif save?</strong>
+        <div class="switch" hidden>
+            <button data-scope="pooled" aria-pressed="true">All 11 clips pooled</button>
+            <button data-scope="mean" aria-pressed="false">Per-clip average</button>
+        </div>
+        <div id="bars">
+            <button data-id="0" aria-pressed="true"><span>gifski</span><span class="meter"><i style="width:64.5%"></i></span><b>25.8%</b></button>
+            <button data-id="1" aria-pressed="false"><span>FFmpeg</span><span class="meter"><i style="width:76.75%"></i></span><b>30.7%</b></button>
+            <button data-id="2" aria-pressed="false"><span>FFmpeg + gifsicle</span><span class="meter"><i style="width:80.5%"></i></span><b>32.2%</b></button>
+        </div>
+        <p class="fine" id="scope-note">Total bytes at each setting, compared over the quality range shared with each encoder. Bigger files count for more.</p>
+        <details id="breakdown" hidden>
+            <summary>See savings by clip</summary>
+            <div id="deltas"></div>
+        </details>
+        <div id="curves" hidden>
+            <div class="row"><label for="clip">Size vs. image error</label><select id="clip"></select></div>
+            <p class="fine">Select an encoder above to highlight its curve. Smaller files are farther left. Less error is lower down.</p>
+            <canvas id="plot" role="img" aria-label="File size in megabytes versus frame error"></canvas>
+            <div id="legend"></div>
+            <output id="reading"></output>
+            <p id="band-note" class="fine"></p>
+        </div>
+        <figcaption>Frame error is mean DSSIM × 1,000. Points show settings that improved quality as file size increased. <a href="https://jordanful.github.io/supergif/">Interactive report</a> · <a href="https://github.com/jordanful/supergif/blob/master/BD_RATE.csv">Raw comparisons</a> · <a href="https://github.com/jordanful/supergif/blob/master/GUIDE.md#bd-rate-at-matched-dssim">Method</a>.</figcaption>
+    </figure>
+
+    <p>The Wikipedia screen recording actually came out about 3% <em>bigger</em> than gifsicle’s over their shared quality range. And a frame-by-frame score will happily miss some pretty annoying flicker, hence the giant moving sunset at the top of this post.</p>
+
+    <h2>What else have we decided is done?</h2>
+
+    <p>There’s a kind of “compute overhang” here that I think about a lot, especially recently. If nobody shipped a faster chip for the next five years, how much better could we (with the help of LLMs, of course) make the software and algorithms running on the computers we already own?</p>
+
+    <p>With AI coding tools, I can ask “What if we let the compressor pick the colors?” and have an agent suggest a few ways to do it, implement them and run the benchmarks.</p>
+
+    <p>I tried giving the most common colors in a scene more protection, for example, which seemed reasonable to me, but that approach made the Wikipedia screen recording look worse by our metric. So we threw that idea out. I think being able to afford a whole lot more quick experimentation like that is a big deal. <a href="https://github.com/jordanful/supergif/blob/master/REVIEW.md">Experiment notes</a>.</p>
+
+    <p>How much software have we collectively decided is “done” because nobody could justify paying an engineer to spend a week looking at two shades of orange?</p>
+
+    <hr>
+    <p>Supergif is open source. You can <a href="https://github.com/jordanful/supergif">grab it on GitHub</a> or try it with Homebrew.</p>
+    <pre><code>brew install jordanful/tap/supergif
+supergif --fps 20 --width 640 --rate 2 input.mp4 output.gif</code></pre>
+    <p class="fine"><a href="https://github.com/jordanful/supergif/blob/master/GUIDE.md">Technical guide</a> · <a href="https://github.com/deanm/omggif">GIF decoder used for these demos</a>.</p>
+</article>
+</main>
+</body>
+</html>
