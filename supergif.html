@@ -248,6 +248,11 @@
     <p>How much software have we collectively decided is “done” because nobody could justify paying an engineer to spend a week looking at two shades of orange?</p>
 
     <hr>
+    <p><strong>Update</strong> — My friend Joe Scanlin <a href="https://scanlin.io/posts/shape-the-structure-for-the-window.html">tried the same idea with sensor data</a>. I can get away with picking the wrong shade of orange. Joe wanted every reading back exactly as it came in.</p>
+
+    <p>He grouped the readings by sensor channel and stored the change from one reading to the next. In his example, those repeating patterns let plain old gzip squeeze the same 120 readings into 231 bytes instead of 1,014.</p>
+
+    <hr>
     <p>Supergif is open source. You can <a href="https://github.com/jordanful/supergif">grab it on GitHub</a> or try it with Homebrew.</p>
     <pre><code>brew install jordanful/tap/supergif
 supergif --fps 20 --width 640 --rate 2 input.mp4 output.gif</code></pre>
